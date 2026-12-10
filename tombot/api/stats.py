@@ -79,16 +79,27 @@ def _top_value(limit: int = 20):
     r = repo()
     pricing = svc("pricing")
     mods = r.get_modifiers()
-    rows, _ = r.list_collection(page=1, page_size=500, group=False)
+
     valued = []
-    for row in rows:
-        est = pricing.estimate_row(row, mods)
-        if est["unit"] is not None:
-            valued.append({"card_id": row["card_id"], "name": row["name"],
-                           "number": row["number"], "set_name": row.get("set_name"),
-                           "variant": row["variant"], "condition": row["condition"],
-                           "quantity": row.get("quantity"),
-                           "value": est["unit"]})
+    page = 1
+    while True:
+        rows, total = r.list_collection(page=page, page_size=500, group=False)
+        if not rows:
+            break
+        for row in rows:
+            est = pricing.estimate_row(row, mods)
+            if est["unit"] is not None:
+                valued.append({
+                    "card_id": row["card_id"], "name": row["name"],
+                    "number": row["number"], "set_name": row.get("set_name"),
+                    "variant": row["variant"], "condition": row["condition"],
+                    "quantity": row.get("quantity"),
+                    "value": est["unit"],
+                })
+        if page * 500 >= total:
+            break
+        page += 1
+
     return sorted(valued, key=lambda v: v["value"], reverse=True)[:limit]
 
 @bp.get("/stats/history")
