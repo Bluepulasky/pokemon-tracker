@@ -36,13 +36,24 @@ log = logging.getLogger(__name__)
 SET_COST = 6
 # More removals than this from a single set means something upstream is off.
 MAX_PRUNE = 10
-# price_refresh.py
+# A set whose prices are younger than this is left alone: the figure shown is a
+# 30-day average, so fetching it again that soon spends requests on a number
+# that has not moved.
 MIN_AGE_HOURS = 48
 
+
 def refresh_prices(repo, source, budget, pricing, min_age_hours=MIN_AGE_HOURS) -> dict:
+    """Re-import every stale set that the allowance reaches, then re-price.
+
+    Stale means its newest price is older than `min_age_hours`; 0 renews every
+    set. Returns a summary meant to be read by a person: which sets were
+    imported, the requests spent, what is still pending, the allowance left,
+    why the run stopped, if it did, and `up_to_date` when no set was stale.
+    """
     episodes = repo.episodes_by_price_age(min_age_hours=min_age_hours)
     used_before = budget.used() if budget is not None else 0
-    log.info("price refresh: %d sets to renew, %s requests left", len(episodes),
+    log.info("price refresh: %d sets older than %sh to renew, %s requests left",
+             len(episodes), min_age_hours,
              budget.remaining() if budget is not None else "unlimited")
 
     importer = MarketImporter(repo, source, budget)
@@ -78,7 +89,9 @@ def refresh_prices(repo, source, budget, pricing, min_age_hours=MIN_AGE_HOURS) -
             pending = episodes[i + 1:]
             break
 
-    priced = pricing.refresh()                    # sin red: cubre variantes recién agregadas
+    # No network, so it runs even when nothing was fetched: it prices the
+    # copies added since the last run from what is already stored.
+    priced = pricing.refresh()
     if imported:
         # Only a run that actually fetched something counts as a refresh.
         repo.set_meta("last_price_refresh", date.today().isoformat())
@@ -92,10 +105,11 @@ def refresh_prices(repo, source, budget, pricing, min_age_hours=MIN_AGE_HOURS) -
         "remaining": budget.remaining() if budget is not None else None,
         "stopped": stopped,
         "priced": priced,
-        "up_to_date": not episodes,        # todo dentro del umbral
+        "up_to_date": not episodes,
         "min_age_hours": min_age_hours,
     }
-    log.info("price refresh: %d sets older than %sh to renew, %s requests left",
-             len(episodes), min_age_hours,
-             budget.remaining() if budget is not None else "unlimited")
+    log.info("price refresh: %d imported, %d failed, %d pending, %s requests "
+             "spent, %s left%s", len(imported), len(failed), len(pending),
+             summary["requests"], summary["remaining"],
+             f", stopped ({stopped})" if stopped else "")
     return summary
