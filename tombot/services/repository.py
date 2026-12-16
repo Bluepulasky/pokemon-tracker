@@ -746,6 +746,7 @@ class PokemonRepo:
         return self._all(
             SLOT_HELD_CTE + f"""
                 SELECT s.id, s.name, s.group_name, s.position,
+                       json_extract(s.rules_json, '$.include_sets[0]') AS official_set_id,
                        os.series AS series, os.release_date AS release_date,
                        -- The set logo: the one stored at import, or the cached
                        -- episode logo when import stored none (tcggo omits it on
@@ -765,7 +766,7 @@ class PokemonRepo:
                 LEFT JOIN market_episodes me ON me.episode_id = se.episode_id
                 LEFT JOIN slot_held sl ON sl.set_id = s.id
                 {where}
-                GROUP BY s.id, s.name, s.group_name, s.position, os.series,
+                GROUP BY s.id, s.name, s.group_name, s.position, s.rules_json, os.series,
                          os.release_date, os.logo_url, me.logo
                 ORDER BY os.release_date, s.name""",
             params,

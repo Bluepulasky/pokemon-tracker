@@ -28,12 +28,11 @@ def dashboard():
     copies_held = sum(p.get("copies_held") or 0 for p in progress)
     copies_target = sum(p.get("copies_target") or 0 for p in progress)
     value = svc("pricing").value_collection()
-    official_of = {r["id"]: r["official_id"] for r in r._all(
-        "SELECT id, json_extract(rules_json, '$.include_sets[0]') AS official_id "
-        "FROM collection_sets")}
+    # What each set is worth: the value filed under the catalogue set it is
+    # built on. A personal set with no catalogue set behind it has none.
     by_set = value.get("by_official_set", {})
     for p in progress:
-        oid = official_of.get(p["id"])
+        oid = p.get("official_set_id")
         p["value_eur"] = by_set.get(oid, 0.0) if oid else None
 
     # A set holding every card has its own row (#109). Left in "most complete"
