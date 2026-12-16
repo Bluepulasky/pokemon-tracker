@@ -337,6 +337,98 @@ def test_copying_stored_prices_is_not_recorded_as_a_refresh(repo):
     assert repo.get_meta("last_price_refresh") is None
 
 
+# ------------------------------------------------------- the 48-hour threshold
+
+def _owned_alakazam(repo, product_id):
+    repo.upsert_official_set({"id": "b2", "name": "Base Set 2", "series": "Base",
+                              "printed_total": 130, "total": 130,
+                              "release_date": "2000/02/24", "ptcgo_code": "B2",
+                              "logo_url": None, "symbol_url": None})
+    repo.upsert_cards([{"id": "b2-1", "official_set_id": "b2", "name": "Alakazam",
+                        "number": "1", "rarity": "rare"}])
+    return repo.upsert_collection_item({"card_id": "b2-1", "variant": "normal",
+                                        "condition": "M/NM", "language": "es",
+                                        "market_product_id": product_id})
+
+
+def test_a_set_with_recent_prices_is_not_fetched_again(repo):
+    _seed(repo, 1, [_card(1, 1.0)], age_days=1)
+    _seed(repo, 2, [_card(1, 1.0, code="XX")], age_days=3)
+    budget = RequestBudget(repo, "tcggo", limit=95)
+    source = _Source({1: [[_card(1, 2.0)]], 2: [[_card(1, 2.0, code="XX")]]},
+                     budget=budget)
+
+    summary = refresh_prices(repo, source, budget, PricingService(repo, Config))
+
+    assert [i["episode_id"] for i in summary["imported"]] == [2]
+    assert summary["pending"] == []
+    assert summary["up_to_date"] is False
+    assert _products(repo, 1)[("B2 1", "Unlimited")]["price"] == pytest.approx(1.0)
+
+
+def test_when_every_set_is_recent_nothing_is_spent_and_it_says_so(repo):
+    _seed(repo, 1, [_card(1, 1.0)], age_days=1)
+    budget = RequestBudget(repo, "tcggo", limit=95)
+    source = _Source({1: [[_card(1, 2.0)]]}, budget=budget)
+
+    summary = refresh_prices(repo, source, budget, PricingService(repo, Config))
+
+    assert summary["up_to_date"] is True
+    assert summary["imported"] == [] and summary["stopped"] is None
+    assert source.calls == [] and summary["requests"] == 0
+    assert repo.get_meta("last_price_refresh") is None
+
+
+def test_a_threshold_of_zero_renews_every_set(repo):
+    _seed(repo, 1, [_card(1, 1.0)], age_days=0)
+    source = _Source({1: [[_card(1, 2.0)]]})
+
+    summary = refresh_prices(repo, source, None, PricingService(repo, Config),
+                             min_age_hours=0)
+
+    assert [i["episode_id"] for i in summary["imported"]] == [1]
+
+
+def test_a_copy_added_since_the_last_run_is_priced_even_when_nothing_is_fetched(repo):
+    stored = _seed(repo, 7, [_card(1, 34.49)], age_days=1)
+    _owned_alakazam(repo, stored["B2 1"]["id"])
+    assert repo.get_price("b2-1", "normal") is None
+
+    refresh_prices(repo, _Source({}), None, PricingService(repo, Config))
+
+    assert repo.get_price("b2-1", "normal")["price"] == pytest.approx(34.49)
+
+
+# ------------------------------------------------------- pricing one printing
+
+def test_one_printing_is_priced_from_its_stored_product(repo):
+    stored = _seed(repo, 7, [_card(1, 34.49)])
+    _owned_alakazam(repo, stored["B2 1"]["id"])
+
+    assert PricingService(repo, Config).price_one(
+        "b2-1", "normal", stored["B2 1"]["id"]) is True
+    assert repo.get_price("b2-1", "normal")["price"] == pytest.approx(34.49)
+
+
+def test_pricing_one_printing_leaves_a_manual_price_alone(repo):
+    stored = _seed(repo, 7, [_card(1, 34.49)])
+    _owned_alakazam(repo, stored["B2 1"]["id"])
+    repo.upsert_price("b2-1", "normal", "manual", "EUR", 99.0, None, None, None, {})
+
+    assert PricingService(repo, Config).price_one(
+        "b2-1", "normal", stored["B2 1"]["id"]) is False
+    assert repo.get_price("b2-1", "normal", source="manual")["price"] == pytest.approx(99.0)
+    assert repo.get_price("b2-1", "normal", source="cardmarket") is None
+
+
+@pytest.mark.parametrize("product_id", [None, 999999])
+def test_a_printing_with_no_known_product_is_left_unpriced(repo, product_id):
+    _owned_alakazam(repo, None)
+
+    assert PricingService(repo, Config).price_one("b2-1", "normal", product_id) is False
+    assert repo.get_price("b2-1", "normal") is None
+
+
 # ------------------------------------------------------------- the dashboard
 
 def test_the_dashboard_shows_the_date_of_the_prices(tmp_path, monkeypatch):
