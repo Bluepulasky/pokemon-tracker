@@ -75,6 +75,7 @@ def _rating_arg(name: str) -> int | None:
         raise ApiError(f"{name} debe estar entre 0 y {MAX_RATING}", "invalid_rating")
     return value
 
+
 def _price_now(item: dict | None) -> None:
     """Copy the stored price onto a copy that was just saved. Never blocks the save."""
     if not item:
@@ -86,6 +87,8 @@ def _price_now(item: dict | None) -> None:
         current_app.logger.warning("could not price %s/%s on save",
                                    item.get("card_id"), item.get("variant"),
                                    exc_info=True)
+
+
 def _priced(rows):
     pricing = svc("pricing")
     mods = repo().get_modifiers()
@@ -258,6 +261,7 @@ def update_item(item_id):
     if updated and ("variant" in body or "market_product_id" in body):
         _price_now(updated)
     return jsonify(updated)
+
 
 @bp.delete("/<int:item_id>")
 def delete_item(item_id):
