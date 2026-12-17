@@ -128,6 +128,11 @@ def apply_fixes(repo, rows: list[dict], overwrite: bool = False) -> dict:
             else:
                 updates[f].append((r[f], r["card_id"]))
     counts = repo.fill_card_fields(updates, overwrite=overwrite)
+    # A card only gets a Pokédex number once it is known to be a Pokémon, and
+    # for older imports this is where the supertype arrives (#116).
+    if counts.get("supertype"):
+        from .pokedex import derive_dex
+        derive_dex(repo)
     # Report under the CSV column name, which is what the user sees.
     col_for = {v: k for k, v in LIST_FIELDS.items()}
     changed = {col_for.get(k, k): n for k, n in counts.items()}

@@ -351,6 +351,16 @@ def export_card_meta():
     )
 
 
+@bp.post("/maintenance/pokedex/derive")
+def derive_pokedex():
+    """Work out again which Pokémon every card is of, from the names stored.
+
+    No request to tcggo. Returns the cards whose name matched no species, which
+    are the ones to correct by hand."""
+    from ..services.pokedex import derive_dex
+    return jsonify(derive_dex(repo()))
+
+
 @bp.get("/maintenance/episodes")
 def list_episodes():
     """Sets available to add, with whether they are already imported.

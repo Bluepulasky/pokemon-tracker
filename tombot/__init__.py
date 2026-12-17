@@ -98,8 +98,8 @@ def create_app(config: type[Config] = Config) -> Flask:
         raise e
 
     # --- blueprints --------------------------------------------------------
-    from .api import catalog, sets, collection, prices, stats
-    for mod in (catalog, sets, collection, prices, stats):
+    from .api import catalog, sets, collection, pokedex, prices, stats
+    for mod in (catalog, sets, collection, pokedex, prices, stats):
         app.register_blueprint(mod.bp)
 
     # --- media + SPA -------------------------------------------------------
