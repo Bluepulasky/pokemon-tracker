@@ -18,7 +18,7 @@ from typing import Any, Iterable, Sequence
 log = logging.getLogger(__name__)
 
 from ..config import (CONDITIONS, DEFAULT_CONDITION, DEFAULT_MODIFIERS,
-                      RETIRED_CONDITIONS)
+                      POKEDEX_MAX, RETIRED_CONDITIONS)
 from .printing_variants import variants_for
 
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
@@ -206,6 +206,12 @@ class PokemonRepo:
         # could hold two of them. Resolving it on start is what clears the
         # Blastoise that is a 3 in Base and a 4 in Celebrations (#76).
         self.unify_reprint_ratings()
+        # The species list ships with the app, and which Pokémon a card is of
+        # comes from its name (#116). Both are free, so a database from before
+        # the Pokédex fills itself in on start.
+        from .pokedex import bundled_species, derive_dex
+        self.seed_species(bundled_species())
+        derive_dex(self)
         # A card an earlier import split on its illustrator's co-credit is
         # joined back from the products already stored (#108), and any goal
         # over its set is rebuilt so the dropped half's slot goes with it.
@@ -1364,58 +1370,26 @@ class PokemonRepo:
                 {where}""", params
         ) or {"slots": 0, "owned_slots": 0}
 
-    def collection_totals(self) -> dict:
-        """Unique logical cards vs physical copies: 67 cartas / 94 físicas."""
+    def collection_totals(self, max_dex: int = POKEDEX_MAX) -> dict:
+        """Unique logical cards vs physical copies: 67 cartas / 94 físicas.
+
+        `unique_pokemon` is the species held out of the Pokédex up to `max_dex`,
+        the same count the Pokédex view shows (#116).
+        """
         return self._one(
             """
-            WITH stage1 AS (
-                SELECT c.id AS card_id,
-                       CASE
-                           WHEN c.name LIKE 'Unown%'    THEN 'Unown'
-                           WHEN c.name LIKE '%Pikachu%' THEN 'Pikachu'
-                           WHEN c.name GLOB '*Nidoran*♀*'
-                             OR c.name GLOB '*Nidoran*F*' THEN 'Nidoran ♀'
-                           WHEN c.name LIKE '%Nidoran%' THEN 'Nidoran ♂'
-                           WHEN c.name GLOB "*'s *"
-                               THEN SUBSTR(c.name, INSTR(c.name, "'s ") + 3)
-                           WHEN c.name LIKE 'Dark %'    THEN SUBSTR(c.name, 6)
-                           WHEN c.name LIKE 'Light %'   THEN SUBSTR(c.name, 7)
-                           WHEN c.name LIKE 'Shining %' THEN SUBSTR(c.name, 9)
-                           WHEN c.name LIKE 'Cool %'    THEN SUBSTR(c.name, 6)
-                           ELSE c.name
-                       END AS n
-                FROM cards c
-                WHERE c.supertype = 'Pokémon'
-                  AND c.name NOT LIKE '%Energy%'
-                  AND c.name NOT LIKE '%★'
-            ),
-            names AS (
-                SELECT card_id,
-                       CASE WHEN n LIKE '% ex'
-                            THEN SUBSTR(n, 1, LENGTH(n) - 3) ELSE n END
-                       AS pokemon_name
-                FROM stage1
-            ),
-            base_names AS (
-                SELECT DISTINCT n.pokemon_name
-                FROM collection_items ci
-                JOIN names n ON n.card_id = ci.card_id
-            ),
-            target_names AS (
-                SELECT DISTINCT n.pokemon_name
-                FROM set_slots sl
-                JOIN names n ON n.card_id = sl.display_card_id
-                WHERE NOT EXISTS (SELECT 1 FROM set_hidden h
-                                   WHERE h.set_id = sl.set_id)
-            )
             SELECT
                 COUNT(DISTINCT card_id)    AS unique_cards,
                 COALESCE(SUM(quantity), 0) AS physical_cards,
                 COUNT(*)                   AS item_rows,
-                (SELECT COUNT(*) FROM base_names)   AS unique_pokemon,
-                (SELECT COUNT(*) FROM target_names) AS unique_pokemon_target
+                (SELECT COUNT(DISTINCT cd.dex)
+                   FROM collection_items ci
+                   JOIN card_dex cd ON cd.card_id = ci.card_id
+                  WHERE cd.dex <= :max_dex) AS unique_pokemon,
+                (SELECT COUNT(*) FROM species
+                  WHERE dex <= :max_dex)    AS unique_pokemon_target
             FROM collection_items
-            """
+            """, {"max_dex": max_dex}
         ) or {"unique_cards": 0, "physical_cards": 0, "item_rows": 0,
               "unique_pokemon": 0, "unique_pokemon_target": 0}
 
@@ -2060,6 +2034,82 @@ class PokemonRepo:
         for r in rows:
             r["types"] = json.loads(r.pop("types_json") or "[]")
         return rows
+
+    # --------------------------------------------------------------- pokédex
+    def seed_species(self, species: Iterable[dict]) -> int:
+        """Add the species not stored yet. Existing rows are left alone."""
+        with self.tx() as c:
+            cur = c.executemany(
+                "INSERT OR IGNORE INTO species(dex, name, generation) "
+                "VALUES (:dex, :name, :generation)", list(species))
+            return cur.rowcount
+
+    def list_species(self, max_dex: int | None = None) -> list[dict]:
+        if max_dex is None:
+            return self._all("SELECT dex, name, generation FROM species ORDER BY dex")
+        return self._all(
+            "SELECT dex, name, generation FROM species WHERE dex <= ? ORDER BY dex",
+            (max_dex,))
+
+    def pokemon_cards(self, card_ids: Iterable[str] | None = None) -> list[dict]:
+        """Id and name of the Pokémon cards: all of them, or those in `card_ids`."""
+        if card_ids is None:
+            return self._all(
+                "SELECT id, name FROM cards WHERE supertype = 'Pokémon' ORDER BY id")
+        ids = list(card_ids)
+        rows: list[dict] = []
+        for i in range(0, len(ids), 500):
+            chunk = ids[i:i + 500]
+            rows += self._all(
+                f"SELECT id, name FROM cards WHERE supertype = 'Pokémon' "
+                f"AND id IN ({','.join('?' * len(chunk))}) ORDER BY id", chunk)
+        return rows
+
+    def pokemon_cards_without_dex(self) -> list[dict]:
+        return self._all(
+            """SELECT c.id AS card_id, c.name FROM cards c
+                WHERE c.supertype = 'Pokémon'
+                  AND NOT EXISTS (SELECT 1 FROM card_dex d WHERE d.card_id = c.id)
+                ORDER BY c.official_set_id, c.number_sort""")
+
+    def manual_dex_card_ids(self) -> set[str]:
+        return {r["card_id"] for r in self._all(
+            "SELECT card_id FROM card_dex WHERE source = 'manual'")}
+
+    def replace_auto_dex(self, card_ids: Iterable[str], matched: dict[str, int]) -> None:
+        """Store the derived Pokémon of `card_ids`: `matched` is card id -> dex.
+
+        A card in `card_ids` that is not in `matched` loses the number it was
+        given before, so a renamed card does not keep a stale one. Numbers set
+        by hand are never touched, whatever is passed.
+        """
+        ids = list(card_ids)
+        with self.tx() as c:
+            for i in range(0, len(ids), 500):
+                chunk = ids[i:i + 500]
+                c.execute(
+                    f"DELETE FROM card_dex WHERE source = 'auto' "
+                    f"AND card_id IN ({','.join('?' * len(chunk))})", chunk)
+            c.executemany(
+                "INSERT INTO card_dex(card_id, dex, source) VALUES (?, ?, 'auto') "
+                "ON CONFLICT(card_id) DO NOTHING", list(matched.items()))
+
+    def set_manual_dex(self, card_id: str, dex: int) -> None:
+        """Say by hand which Pokémon a card is of. Derivation leaves it alone."""
+        with self.tx() as c:
+            c.execute(
+                "INSERT INTO card_dex(card_id, dex, source) VALUES (?, ?, 'manual') "
+                "ON CONFLICT(card_id) DO UPDATE SET dex = excluded.dex, "
+                "source = 'manual'", (card_id, dex))
+
+    def dex_by_card(self, max_dex: int | None = None) -> dict[str, int]:
+        """Card id -> Pokédex number, for every card that has one."""
+        if max_dex is None:
+            rows = self._all("SELECT card_id, dex FROM card_dex")
+        else:
+            rows = self._all(
+                "SELECT card_id, dex FROM card_dex WHERE dex <= ?", (max_dex,))
+        return {r["card_id"]: r["dex"] for r in rows}
 
     def market_products_for_card(self, card_id: str) -> list[dict]:
         return self._all(

@@ -452,3 +452,25 @@ CREATE TABLE IF NOT EXISTS app_meta (
     value      TEXT,
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- ---------------------------------------------------------------------------
+-- POKÉDEX  (which Pokémon a card is of — #116)
+-- ---------------------------------------------------------------------------
+
+-- Every species, seeded from tombot/data/species.csv. Loaded whole even though
+-- the app shows only up to POKEDEX_MAX, so raising that is a one-line change.
+CREATE TABLE IF NOT EXISTS species (
+    dex        INTEGER PRIMARY KEY,
+    name       TEXT NOT NULL,
+    generation INTEGER
+);
+
+-- One card, one Pokémon. Its own table rather than a column on cards so that a
+-- re-import, which rewrites cards, cannot lose it. A card naming more than one
+-- Pokémon (Tag Team and the like) has no row.
+CREATE TABLE IF NOT EXISTS card_dex (
+    card_id TEXT PRIMARY KEY REFERENCES cards(id) ON DELETE CASCADE,
+    dex     INTEGER NOT NULL REFERENCES species(dex),
+    source  TEXT NOT NULL DEFAULT 'auto'      -- 'auto' | 'manual'; manual is never overwritten
+);
+CREATE INDEX IF NOT EXISTS idx_card_dex_dex ON card_dex(dex);

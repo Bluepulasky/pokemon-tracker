@@ -226,6 +226,24 @@ def check_reprint_ratings(repo) -> list[dict]:
          for r in rows[:10]])]
 
 
+def check_pokedex(repo) -> list[dict]:
+    """A Pokémon card whose name matches no species is missing from the Pokédex.
+
+    Cards naming several Pokémon (Tag Team and the like) have no number on
+    purpose, so they are not counted here."""
+    from .pokedex import unmatched_cards
+    rows = unmatched_cards(repo)
+    if not rows:
+        return []
+    return [_finding(
+        "warning", "pokedex",
+        f"{len(rows)} carta(s) Pokémon sin número de Pokédex: el nombre no "
+        f"coincide con ninguna especie, así que no aparecen en la Pokédex ni "
+        f"cuentan en «Pokémon únicos». Se corrigen a mano en card_dex con "
+        f"source='manual'.",
+        [f"{r['card_id']} {r['name']}" for r in rows[:10]])]
+
+
 def run_checks(repo, conditions) -> dict:
     findings: list[dict] = []
     for fn, args in ((check_conditions, (repo, conditions)),
@@ -235,7 +253,8 @@ def run_checks(repo, conditions) -> dict:
                      (check_secret_rare_numbers, (repo,)),
                      (check_products, (repo,)),
                      (check_card_types, (repo,)),
-                     (check_reprint_ratings, (repo,))):
+                     (check_reprint_ratings, (repo,)),
+                     (check_pokedex, (repo,))):
         try:
             findings.extend(fn(*args))
         except Exception:                                    # noqa: BLE001

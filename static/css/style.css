@@ -297,6 +297,46 @@ details { padding: 8px 20px; }
 }
 #load-more:hover { border-color: var(--accent); }
 
+/* ------------------------------------------------------------- pokédex */
+/* The toggle sits above the filter panel, and in Pokédex mode the panel, its
+   button and the sort are hidden rather than reset, so leaving the mode finds
+   them as they were (#116). */
+.dex-toggle-row { margin: 10px 0 0; }
+.dex-mode .toolbar-filters,
+.dex-mode #toolbar-toggle,
+.dex-mode .sort-select,
+.dex-mode #load-more-wrap { display: none !important; }
+/* A Pokémon you have no card of opens nothing. */
+.dex-mode .card.missing { cursor: default; }
+.dex-mode .card.missing:hover .art::after { opacity: 1; }
+
+.modal.dex-modal {
+  width: min(100%, 980px); height: auto; max-height: 92vh;
+  display: flex; flex-direction: column;
+}
+.dex-modal .modal-head { flex: none; padding: 20px 24px; }
+.dex-copies {
+  display: grid; gap: 14px; padding: 20px 24px 24px; overflow-y: auto;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+.dex-copy .art {
+  position: relative; aspect-ratio: 245 / 342; border-radius: var(--radius-sm);
+  overflow: hidden; background: var(--bg-3); border: 1px solid var(--line);
+}
+.dex-copy .art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.dex-copy .label { margin-top: 6px; font-size: 12px; line-height: 1.35; }
+.dex-copy .label span { display: block; white-space: nowrap; overflow: hidden;
+                        text-overflow: ellipsis; }
+.dex-copy .label .nm { font-weight: 500; }
+.dex-copy .label .no { color: var(--fg-faint); font-variant-numeric: tabular-nums; }
+.dex-copy .label .price { color: var(--accent); font-weight: 700;
+                          font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) {
+  .modal-root:has(.dex-modal) { padding: 10px; }
+  .dex-copies { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+                gap: 10px; padding: 14px; }
+}
+
 /* ---------------------------------------------------------------- modal */
 .modal-root {
   position: fixed;

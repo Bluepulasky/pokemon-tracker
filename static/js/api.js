@@ -31,6 +31,7 @@ export const api = {
   card:        (id)           => req('GET', `/api/cards/${id}`),
   search:      (q)            => req('GET', `/api/search?q=${encodeURIComponent(q)}`),
   collection:  (f)            => req('GET', `/api/collection?${qs(f || {})}`),
+  pokedex:     ()             => req('GET', '/api/pokedex'),
   rateCard:    (cardId, rating) => req('PUT', `/api/cards/${cardId}/rating`, { rating }),
   setTarget:   (cardId, target) => req('PUT', `/api/cards/${cardId}/target`, { target }),
   setNote:     (cardId, note)   => req('PUT', `/api/cards/${cardId}/target`, { note }),
