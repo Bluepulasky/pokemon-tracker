@@ -1286,6 +1286,9 @@ input[type="range"]::-moz-range-thumb {
   .view { padding: 16px 12px 60px; }
   .modal-root { padding: 0; align-items: flex-end; }
   .modal { max-height: 92vh; border-radius: 16px 16px 0 0; }
+  /* La Pokédex es un diálogo centrado en vertical, no una hoja desde abajo (#116). */
+  .modal-root:has(.dex-modal) { align-items: center; padding: 16px; }
+  .modal.dex-modal { border-radius: 16px; }
   .modal-head .art { width: 92px; }
   .stat-grid {
     grid-template-columns: repeat(12, 1fr);
