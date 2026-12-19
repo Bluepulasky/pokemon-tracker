@@ -868,12 +868,15 @@ function syncUrl() {
   const shown = res.data;
   const physicalCards = shown.reduce((sum, c) => sum + (c.quantity || 0), 0);
   view().innerHTML = `
-    <div id="cartas-root"${dexMode ? ' class="dex-mode"' : ''}>
-    <h1>Cartas</h1>
-
-    <div class="chips dex-toggle-row">
-      <span class="chip${dexMode ? ' on' : ''}" id="dex-toggle"
-            title="Un tile por Pokémon, en orden de Pokédex">Pokédex</span>
+  <div id="cartas-root"${dexMode ? ' class="dex-mode"' : ''}>
+    <div class="cartas-head">
+      <h1>Cartas</h1>
+      <span class="switch-row${dexMode ? ' on' : ''}" id="dex-toggle"
+            role="switch" aria-checked="${dexMode ? 'true' : 'false'}" tabindex="0"
+            title="Un tile por Pokémon, en orden de Pokédex">
+        <span class="switch-label">pokedexMODE</span>
+        <span class="switch-track"><i class="switch-thumb"></i></span>
+      </span>
     </div>
 
     <div class="toolbar" id="toolbar">

@@ -301,7 +301,64 @@ details { padding: 8px 20px; }
 /* The toggle sits above the filter panel, and in Pokédex mode the panel, its
    button and the sort are hidden rather than reset, so leaving the mode finds
    them as they were (#116). */
-.dex-toggle-row { margin: 10px 0 0; }
+/* ---- header de Cartas: título + switch pokedexMODE en línea ---- */
+/* ---- header de Cartas: título a la izquierda, switch a la derecha ---- */
+.cartas-head {
+  display: flex;
+  align-items: center;          /* centrado vertical con el título */
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 4px;
+}
+.cartas-head h1 { margin: 0; }
+
+.switch-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.switch-label {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  color: var(--fg-dim);          /* siempre neutro, no cambia al activar */
+}
+
+.switch-track {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--bg-3);
+  border: 1px solid var(--line);
+  transition: background .2s, border-color .2s;
+  flex-shrink: 0;
+}
+.switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--fg-dim);
+  transition: transform .2s ease, background .2s;
+}
+
+.switch-row.on .switch-track {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.switch-row.on .switch-thumb {
+  transform: translateX(18px);
+  background: #1a1400;
+}
+.switch-row:focus-visible .switch-track {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 2px;
+}
 .dex-mode .toolbar-filters,
 .dex-mode #toolbar-toggle,
 .dex-mode .sort-select,
