@@ -2,6 +2,7 @@
 
 import { api } from './api.js';
 import { closeModal, initModal, openCard } from './modal.js';
+import { dexBestCopy, dexCopyArt, dexNumber, openDexModal } from './modal-dex.js';
 import { cardArt, el, esc, eur, hofBadge, lineChart, pct, photoUrl, placeholder,
          progressBar, toast } from './ui.js';
 
@@ -724,6 +725,9 @@ async function collection(r) {
   if (showAll) f.show_all = '1';
   let uniqueReprints = showAll && r.params.get('unique_reprints') === '1';
   if (uniqueReprints) f.unique_reprints = '1';
+  // Modo Pokédex (#116): un tile por Pokémon en vez de la grilla de cartas.
+  let dexMode = r.params.get('dex') === '1';
+  let dexData = null;
 
   const [res, setList] = await Promise.all([fetchAllCollection(f), api.sets()]);
   _collCache.set(`${showAll}|${uniqueReprints}|${f.sort}`, res);
@@ -748,6 +752,7 @@ function syncUrl() {
   if (showAll) p.set('show_all', '1');
   if (uniqueReprints) p.set('unique_reprints', '1');
   if (sort !== 'set') p.set('sort', sort);
+  if (dexMode) p.set('dex', '1');
   const qs = p.toString();
   history.replaceState(null, '', `#/cartas${qs ? '?' + qs : ''}`);
 }
@@ -816,7 +821,32 @@ function syncUrl() {
     renderGrid();
   }
 
+  // Pokédex: los filtros y el orden no aplican (están ocultos por CSS con
+  // .dex-mode) y su estado no se toca, así que al salir quedan como estaban.
+  async function loadDex() {
+    const grid = view().querySelector('.collection-grid');
+    if (!dexData) {
+      view().querySelector('#toolbar-count').textContent = 'Cargando…';
+      grid.innerHTML = '';
+      try {
+        dexData = await api.pokedex();
+      } catch (e) { toast(e.message, true); return; }
+      if (!dexMode) return;                 // salió del modo mientras cargaba
+    }
+    view().querySelector('#toolbar-count').textContent =
+      `${dexData.owned} / ${dexData.max_dex} Pokémon`;
+    grid.innerHTML = dexData.data.map(dexItemHtml).join('');
+    // Handler propio, sin wireCardClicks: un tile es un Pokémon, no una carta.
+    // Al volver al modo normal la grilla se repinta y esto se va con los nodos.
+    const byDex = new Map(dexData.data.map((p) => [String(p.dex), p]));
+    grid.querySelectorAll('[data-dex]').forEach((n) => {
+      const p = byDex.get(n.dataset.dex);
+      if (p.copies.length) n.onclick = () => openDexModal(p);
+    });
+  }
+
   function renderGrid() {
+    if (dexMode) { loadDex(); return; }
     const physicalCards = filtered.reduce((sum, c) => sum + (c.quantity || 0), 0);
     view().querySelector('#toolbar-count').textContent =
       `${filtered.length} cartas · ${physicalCards} cartas físicas`;
@@ -838,11 +868,17 @@ function syncUrl() {
   const shown = res.data;
   const physicalCards = shown.reduce((sum, c) => sum + (c.quantity || 0), 0);
   view().innerHTML = `
+    <div id="cartas-root"${dexMode ? ' class="dex-mode"' : ''}>
     <h1>Cartas</h1>
+
+    <div class="chips dex-toggle-row">
+      <span class="chip${dexMode ? ' on' : ''}" id="dex-toggle"
+            title="Un tile por Pokémon, en orden de Pokédex">Pokédex</span>
+    </div>
 
     <div class="toolbar" id="toolbar">
       <div class="sub" id="toolbar-count">
-        ${shown.length} cartas · ${physicalCards} cartas físicas
+        ${dexMode ? 'Cargando…' : `${shown.length} cartas · ${physicalCards} cartas físicas`}
       </div>
       <button class="toolbar-toggle" id="toolbar-toggle" title="Filtros">🔍</button>
       <div class="toolbar-filters" id="toolbar-filters">
@@ -968,7 +1004,16 @@ function syncUrl() {
     </div>
 
     <div class="card-grid collection-grid"></div>
-    <div id="load-more-wrap"><button id="load-more"></button></div>`;
+    <div id="load-more-wrap"><button id="load-more"></button></div>
+    </div>`;
+
+  view().querySelector('#dex-toggle').onclick = (e) => {
+    dexMode = !dexMode;
+    e.currentTarget.classList.toggle('on', dexMode);
+    view().querySelector('#cartas-root').classList.toggle('dex-mode', dexMode);
+    syncUrl();
+    renderGrid();
+  };
 
   // sort
   const sortSelectEl = view().querySelector('.sort-select');
@@ -1134,6 +1179,35 @@ function syncUrl() {
   };
 
   applyFilters();
+}
+
+/* Un Pokémon de la Pokédex: su carta más valiosa si tenés alguna, o el
+   placeholder de faltante con número y nombre (#116). */
+function dexItemHtml(p) {
+  const best = dexBestCopy(p.copies);
+  const no = dexNumber(p.dex);
+  if (!best) {
+    return `<div class="card missing" data-dex="${p.dex}">
+      <div class="art">${placeholder(no.slice(1), '')}</div>
+      <div class="label">
+        <span class="nm">${esc(p.name)}</span>
+        <span class="no">${esc(no)}</span>
+      </div>
+    </div>`;
+  }
+  const src = dexCopyArt(best);
+  const unit = best.value?.unit;
+  return `<div class="card" data-dex="${p.dex}">
+    <div class="art">
+      ${src ? `<img src="${esc(src)}" alt="${esc(p.name)}" loading="lazy">`
+            : placeholder(no.slice(1), '')}
+      ${unit != null ? `<span class="badge val">${esc(eur(unit))}</span>` : ''}
+    </div>
+    <div class="label">
+      <span class="nm">${esc(p.name)}</span>
+      <span class="no">${esc(no)}</span>
+    </div>
+  </div>`;
 }
 
 function itemHtml(i) {

@@ -128,6 +128,12 @@ class Config:
 # read as sentiment and were actively misleading, so the scale is the number and
 # nothing else.
 MAX_RATING = 8
+
+# The last Pokédex number the app counts: the Pokédex view lists the species up
+# to it, and the dashboard's "Pokémon únicos" is out of it. 251 is the end of
+# the second generation, which is as far as the Neo sets go. The species list
+# itself is loaded whole, so collecting further is this one number.
+POKEDEX_MAX = 251
 RATING_LABELS = {n: ("—" if n == 0 else f"★ {n}") for n in range(MAX_RATING + 1)}
 
 CONDITIONS = ["M/NM", "EX", "GD", "PL", "PO"]
