@@ -73,6 +73,10 @@ def test_the_shipped_list_has_every_species_in_order():
     ("Unown [A]", 201),
     ("Flabébé", 669),
     ("Charizard ex", 6),
+    ("M Gardevoir EX", 282),
+    ("MGardevoir EX", 282),
+    ("Machop", 66),
+    ("Mew", 151),
 ])
 def test_a_card_name_finds_the_pokemon_in_it(dex, name, number):
     assert dex.dex_for(name) == [number]
@@ -86,7 +90,7 @@ def test_the_same_pokemon_named_twice_is_one(dex):
     assert dex.dex_for("Pikachu and Pikachu") == [25]
 
 
-@pytest.mark.parametrize("name", ["Professor Oak", "", None, "Mime"])
+@pytest.mark.parametrize("name", ["Professor Oak", "", None, "Mime", "M", "Moak"])
 def test_a_name_with_no_pokemon_finds_nothing(dex, name):
     assert dex.dex_for(name) == []
 

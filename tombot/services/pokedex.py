@@ -3,7 +3,8 @@
 tcggo sends no Pokédex number, so it is derived: the card's name is split into
 words and matched against the species list, longest name first. That is what
 lets "Mr. Mime" win over "Mime Jr.", "Nidoran ♂" find its entry, and "Dark
-Crobat" or "Sabrina's Mr. Mime" land on the Pokémon inside the name.
+Crobat" or "Sabrina's Mr. Mime" land on the Pokémon inside the name. A Mega
+written with the M glued on ("MGardevoir EX") is read without it.
 
 The result is stored in `card_dex`, one Pokémon per card. A name holding two
 Pokémon (Tag Team and the like) is not a card of either, so it gets no row. A
@@ -59,7 +60,16 @@ class Pokedex:
 
     def dex_for(self, card_name: str | None) -> list[int]:
         """Every distinct Pokédex number named, in order. Usually one."""
-        toks, found, i = _tokens(card_name), set(), 0
+        toks = _tokens(card_name)
+        found = self._scan(toks)
+        if not found:
+            # Mega cards are also written with the M glued on: "MGardevoir EX".
+            found = self._scan([t[1:] if t.startswith("m") and len(t) > 1 else t
+                                for t in toks])
+        return sorted(found)
+
+    def _scan(self, toks: list[str]) -> set[int]:
+        found, i = set(), 0
         while i < len(toks):
             for n in range(min(self.max_len, len(toks) - i), 0, -1):
                 dex = self.table.get(tuple(toks[i:i + n]))
@@ -69,7 +79,7 @@ class Pokedex:
                     break
             else:
                 i += 1
-        return sorted(found)
+        return found
 
 
 def derive_dex(repo, card_ids=None) -> dict:
