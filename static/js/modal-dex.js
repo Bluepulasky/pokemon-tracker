@@ -9,13 +9,39 @@ export function dexCopyArt(copy) {
   return own ? photoUrl(own) : cardArt(copy);
 }
 
-/* La copia de mayor precio unitario. Una sin precio pierde contra cualquiera
-   que tenga, y entre iguales queda la primera (orden de set). */
+/* Tipo de carta de un Pokémon, para elegir cuál representa al tile (#116).
+   Se prefiere la carta "pelada", luego Dark, luego la de un entrenador o Team
+   Rocket ("Brock's…", "Rocket's…"); cualquier otra variante (Light, Shining…)
+   queda última, para que solo aparezca si no hay nada mejor. Número más chico
+   = más prioridad. */
+export function dexTier(name) {
+  const n = (name || '').toLowerCase();
+  if (/['’´]s\s/.test(n)) return 2; // posesivo de entrenador / Rocket's → Gym
+  if (n.startsWith('dark ')) return 1; // Dark Pokémon
+  if (n.startsWith('light ') || n.startsWith('shining ')) return 3; // otras variantes
+  return 0; // sin modificador
+}
+
+/* La copia que representa al Pokémon: primero por tipo (dexTier), y dentro del
+   mismo tipo la de mayor precio unitario. Solo se baja de tipo si no hay ninguna
+   copia del anterior. Una sin precio pierde contra cualquiera que tenga del mismo
+   tipo, y entre iguales queda la primera (orden de set). */
 export function dexBestCopy(copies) {
   let best = null;
+  let bestTier = Infinity;
+  let bestUnit = -1;
+
   for (const c of copies || []) {
-    if (!best || (c.value?.unit ?? -1) > (best.value?.unit ?? -1)) best = c;
+    const tier = dexTier(c.name);
+    const unit = c.value?.unit ?? -1;
+
+    if (tier < bestTier || (tier === bestTier && unit > bestUnit)) {
+      best = c;
+      bestTier = tier;
+      bestUnit = unit;
+    }
   }
+
   return best;
 }
 
